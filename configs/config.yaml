@@ -1,0 +1,70 @@
+# ------------------------------------------------------------------
+# Solution 1 - Originality Scoring (deps.dev primary, GitHub fallback)
+# Gitcoin Grants Round 24, Level II
+# ------------------------------------------------------------------
+
+paths:
+  repos_to_predict: "data/raw/repos_to_predict.csv"
+  raw_features: "data/processed/raw_features.csv"
+  engineered_features: "data/processed/engineered_features.csv"
+  submission: "artifacts/originality-predictions.csv"
+  model: "artifacts/originality_model.joblib"
+  scaler: "artifacts/feature_scaler.joblib"
+  cache_dir: "data/processed/cache"
+
+depsdev:
+  base_url: "https://api.deps.dev/v3"
+  timeout_seconds: 30
+  max_retries: 4
+  backoff_base_seconds: 1.5
+  # deps.dev resolves graphs for these systems only
+  resolvable_systems: ["NPM", "CARGO", "MAVEN", "PYPI"]
+
+github:
+  base_url: "https://api.github.com"
+  timeout_seconds: 30
+  max_retries: 4
+  backoff_base_seconds: 1.5
+  # token read from env GITHUB_TOKEN; unauthenticated still works but is rate-limited
+  token_env_var: "GITHUB_TOKEN"
+
+features:
+  # transitive graph is capped so a single huge repo cannot dominate scaling
+  max_transitive_nodes: 5000
+  # languages we count as "first-party source" when measuring own-code footprint
+  source_extensions:
+    - ".sol"
+    - ".rs"
+    - ".go"
+    - ".py"
+    - ".ts"
+    - ".js"
+    - ".cpp"
+    - ".c"
+    - ".h"
+    - ".java"
+    - ".nim"
+    - ".ex"
+
+model:
+  # the labeled originality column in the sample file is treated as a SOFT prior,
+  # not as ground truth. blend controls how much we trust it vs the unsupervised signal.
+  prior_blend_weight: 0.0     # 0.0 = ignore sample labels entirely (recommended)
+  random_state: 42
+  n_estimators: 400
+  max_depth: 4
+  learning_rate: 0.03
+  subsample: 0.85
+  colsample_bytree: 0.85
+  cv_folds: 5
+
+scoring:
+  # final score is squashed to (0,1) and rounded to this many decimals for submission
+  output_decimals: 4
+  clip_min: 0.01
+  clip_max: 0.99
+
+runtime:
+  request_sleep_seconds: 0.15   # politeness delay between API calls
+  parallel_workers: 4
+  log_level: "INFO"
